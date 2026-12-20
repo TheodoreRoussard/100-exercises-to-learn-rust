@@ -10,7 +10,25 @@ where
     // `T` cannot be cloned. How do you share it between the two server tasks?
     T: Display + Send + Sync + 'static,
 {
-    todo!()
+    let reply = std::sync::Arc::new(reply);
+    let first = tokio::spawn(reply_loop(first, reply.clone()));
+    let second = tokio::spawn(reply_loop(second, reply));
+    let _ = tokio::join!(first, second);
+}
+
+async fn reply_loop<T>(listener: TcpListener, reply: std::sync::Arc<T>)
+where
+    T: Display + Send + Sync + 'static,
+{
+    loop {
+        let Ok((mut socket, _)) = listener.accept().await else {
+            continue;
+        };
+        let reply = reply.clone();
+        tokio::spawn(async move {
+            let _ = socket.write_all(reply.to_string().as_bytes()).await;
+        });
+    }
 }
 
 #[cfg(test)]
